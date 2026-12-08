@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockForge — Manage Inventory. Master Your Business.</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">SF</div>
+        <div>
+          <div class="brand-title">StockForge</div>
+          <div class="brand-sub">Manage Inventory. Master Your Business.</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-reset-db" class="btn btn-dark btn-sm" title="Reset in-browser sandbox to seeded dataset">Reset Sandbox Data</button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/Mr-Faisal-0/StockForge" target="_blank" rel="noopener">View on GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <h1>Retail Inventory &amp; ACID Relational DBMS in C++17 &amp; MySQL</h1>
+        <p>
+          Designed for small retail shops to eliminate manual inventory errors, prevent overselling through row-locked
+          ACID transactions, track Many-to-Many supplier catalogs, and surface actionable low-stock &amp; revenue reports.
+        </p>
+        <div class="badge-row">
+          <span class="tech-pill">C++17</span>
+          <span class="tech-pill">MySQL 8+/9+ InnoDB</span>
+          <span class="tech-pill">Connector/C++ X DevAPI</span>
+          <span class="tech-pill">CMake + GoogleTest (15/15 Passing)</span>
+          <span class="tech-pill">9 Normalized Tables (3NF)</span>
+        </div>
+      </div>
+      <pre class="hero-terminal mono"><span class="muted">$ ./build/stockforge demo-acid</span>
+=== StockForge ACID Rollback Demo ===
+1. Probe sale inserted + Product #1 stock -1
+2. Product #2 exceeds stock (5 &lt; 105)
+3. Automatic ROLLBACK triggered
+4. Product #1 stock: 32 -&gt; 32 (UNCHANGED)
+ACID Atomicity &amp; Consistency: VERIFIED</pre>
+    </div>
+  </section>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpi-grid"></section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="catalog">1. Inventory &amp; M:N Suppliers</button>
+      <button class="tab-btn" data-tab="acid">2. POS Checkout &amp; ACID Lab</button>
+      <button class="tab-btn" data-tab="reports">3. Low-Stock, Velocity &amp; Reports</button>
+      <button class="tab-btn" data-tab="schema">4. Schema, DBMS &amp; Setup Docs</button>
+    </nav>
+
+    <!-- TAB 1: Catalog & Suppliers -->
+    <section class="tab-panel active" id="tab-catalog">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Product Catalog (Indexed Search + 1:N Category Join)</h2>
+          </div>
+          <div class="toolbar">
+            <input id="search-input" type="search" placeholder="Search SKU, name, or description..." style="flex:1; min-width:190px;" />
+            <select id="category-filter">
+              <option value="all">All Categories</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th class="num">Price</th>
+                  <th class="num">Stock</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="products-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Add New Product (CRUD)</h3>
+            </div>
+            <form id="add-product-form">
+              <div class="form-grid">
+                <input id="new-sku" required placeholder="SKU (e.g. BEV-009)" />
+                <input id="new-name" required placeholder="Product Name" />
+                <select id="new-category"></select>
+                <input id="new-price" type="number" step="0.01" min="0" required placeholder="Unit Price ($)" />
+                <input id="new-cost" type="number" step="0.01" min="0" required placeholder="Cost Price ($)" />
+                <input id="new-stock" type="number" min="0" required placeholder="Initial Stock" />
+                <input id="new-reorder" type="number" min="0" value="10" required placeholder="Reorder Level" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Insert into `products`</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Many-to-Many Suppliers (<span class="mono">product_suppliers</span>)</h3>
+            </div>
+            <p id="supplier-detail-hint" style="font-size:0.85rem; color:var(--ink-muted); margin-top:0;">
+              Click <strong>Suppliers</strong> on any product row to inspect its multi-supplier mappings, supply cost, and lead time.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Supplier</th>
+                    <th>Sup SKU</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Lead (d)</th>
+                    <th>Preferred</th>
+                  </tr>
+                </thead>
+                <tbody id="product-suppliers-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ACID POS & Purchase Lab -->
+    <section class="tab-panel" id="tab-acid">
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Point-of-Sale Transaction Simulator</h2>
+            </div>
+            <div class="form-grid">
+              <select id="pos-product"></select>
+              <input id="pos-qty" type="number" min="1" value="2" placeholder="Quantity" />
+              <button id="btn-add-basket" type="button" class="btn">Add to Basket</button>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0.85rem;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th class="num">Qty</th>
+                    <th class="num">Price</th>
+                    <th class="num">Line Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="basket-tbody"></tbody>
+              </table>
+            </div>
+            <div class="form-grid">
+              <input id="pos-customer" value="Walk-in Customer" placeholder="Customer Name" />
+              <select id="pos-payment">
+                <option value="upi">UPI</option>
+                <option value="card">Card</option>
+                <option value="cash">Cash</option>
+                <option value="bank_transfer">Bank Transfer</option>
+              </select>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+              <button id="btn-commit-sale" type="button" class="btn btn-primary">Execute ACID Sale (COMMIT)</button>
+              <button id="btn-trigger-rollback" type="button" class="btn btn-danger">Simulate Insufficient Stock (ROLLBACK)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Supplier Restock Purchase Order</h3>
+            </div>
+            <form id="restock-form" class="form-grid">
+              <select id="po-product"></select>
+              <select id="po-supplier"></select>
+              <input id="po-qty" type="number" min="1" value="15" required placeholder="Qty" />
+              <input id="po-cost" type="number" step="0.01" min="0" value="11.00" required placeholder="Unit Cost" />
+              <button type="submit" class="btn btn-primary btn-sm">Receive Restock (ACID)</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Live SQL Transaction Execution Trace</h3>
+          </div>
+          <div id="acid-trace" class="trace-log mono">
+            <div class="trace-step sql">Ready. Build a basket and click "Execute ACID Sale" or "Simulate Insufficient Stock" to inspect step-by-step InnoDB locking, commit, and rollback behavior.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Sales Transaction History (Click Void to Test Atomic Stock Reversal)</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Receipt #</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Method</th>
+                <th class="num">Total</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="sales-history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Alerts & Reports -->
+    <section class="tab-panel" id="tab-reports">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Low-Stock Alerts (<span class="mono">v_low_stock_products</span>)</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Product</th>
+                  <th class="num">Stock</th>
+                  <th class="num">Reorder</th>
+                  <th class="num">Deficit</th>
+                  <th>Preferred Supplier</th>
+                </tr>
+              </thead>
+              <tbody id="low-stock-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Revenue by Category (SQL JOIN + GROUP BY)</h2>
+          </div>
+          <div id="category-bars"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>30-Day Velocity &amp; Reorder Advisor</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Product</th>
+                <th class="num">Stock</th>
+                <th class="num">30d Sold</th>
+                <th class="num">Lead (d)</th>
+                <th class="num">Rec Order Qty</th>
+                <th>Urgency</th>
+              </tr>
+            </thead>
+            <tbody id="reorder-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Schema & Setup -->
+    <section class="tab-panel" id="tab-schema">
+      <div class="card">
+        <div class="card-head">
+          <h2>Normalized 9-Table Relational Schema (3NF / InnoDB)</h2>
+        </div>
+        <div class="schema-grid" id="schema-grid"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>Build &amp; Test (C++17 / CMake / GoogleTest)</h3>
+          </div>
+          <pre class="code-block mono">brew install cmake mysql mysql-connector-c++ googletest openssl@3
+brew services start mysql
+
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+
+./build/stockforge init-db
+./build/stockforge seed
+./build/stockforge</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Database Backup &amp; Restore</h3>
+          </div>
+          <pre class="code-block mono"># Consistent snapshot (non-blocking InnoDB backup)
+./scripts/backup_db.sh
+
+# Or run mysqldump directly:
+mysqldump -h 127.0.0.1 -P 3306 -u root --single-transaction \
+  --set-gtid-purged=OFF --routines --triggers --events \
+  --databases stockforge &gt; stockforge_backup.sql
+
+# Restore from backup:
+./scripts/restore_db.sh stockforge_backup.sql</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    StockForge — Built by <strong>Mohammed Faisal Pasha</strong> (<a href="https://github.com/Mr-Faisal-0" target="_blank" rel="noopener">@Mr-Faisal-0</a>) · C++17, MySQL Connector/C++, CMake &amp; GoogleTest
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
